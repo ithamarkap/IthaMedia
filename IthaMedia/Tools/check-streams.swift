@@ -1,6 +1,6 @@
 // Plays every catalog stream through AVPlayer and lists the ones that no longer work.
 // Run from the project folder:
-//   swiftc Tools/check-streams.swift IthaMedia/Core/{Models,M3UParser,PodcastParser,Loader,VOD}.swift -parse-as-library -o /tmp/check-streams && /tmp/check-streams
+//   swiftc Tools/check-streams.swift IthaMedia/Core/{Models,M3UParser,PodcastParser,Loader,VOD}.swift IthaMedia/IPTV/{Archive,Channel,Xtream,TVGuide}.swift -parse-as-library -o /tmp/check-streams && /tmp/check-streams
 import AVFoundation
 
 @main

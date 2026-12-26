@@ -16,6 +16,8 @@ enum SecureStore {
         return try? JSONDecoder().decode(type, from: data)
     }
 
+    static func remove(key: String) { SecItemDelete(query(key) as CFDictionary) }
+
     /// Removes everything the app has saved.
     static func eraseAll() -> Bool {
         let all: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "ithamedia"]

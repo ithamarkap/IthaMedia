@@ -74,11 +74,14 @@ struct Playlist: Codable, Hashable, Identifiable, Sendable {
     let id: UUID
     let name: String
     let url: URL
+    /// A programme guide to use instead of the provider's own.
+    var guide: URL?
 
-    init(name: String, url: URL) {
+    init(name: String, url: URL, guide: URL? = nil) {
         id = UUID()
         self.name = name
         self.url = url
+        self.guide = guide
     }
 
     /// Accepts "example.com/list.m3u" as well as full addresses.

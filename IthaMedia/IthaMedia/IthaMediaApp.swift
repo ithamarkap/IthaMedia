@@ -5,6 +5,8 @@ struct PlayRequest: Identifiable {
     let id = UUID()
     let items: [MediaItem]
     let index: Int
+    /// Set for channels from the user's own playlist, which have a player with a guide and an archive.
+    var iptv: IPTVRequest?
 }
 
 @MainActor @Observable
@@ -13,6 +15,12 @@ final class Router {
 
     func play(_ item: MediaItem, in items: [MediaItem]) {
         playing = PlayRequest(items: items, index: items.firstIndex(of: item) ?? 0)
+    }
+
+    /// Plays a channel live, or one of its programmes from the archive.
+    func play(_ channel: Channel, in channels: [Channel], store: IPTVStore, programme: Programme? = nil) {
+        let index = channels.firstIndex(of: channel) ?? 0
+        playing = PlayRequest(items: [channel.item], index: 0, iptv: IPTVRequest(store: store, channels: channels, index: index, programme: programme))
     }
 }
 
@@ -59,7 +67,10 @@ struct RootView: View {
         }
         // A reset returns to the first tab with nothing left open.
         .id(library.resets)
-        .fullScreenCover(item: $router.playing) { PlayerScreen(request: $0, library: library) }
+        .fullScreenCover(item: $router.playing) { request in
+            if let iptv = request.iptv { IPTVPlayerScreen(request: iptv, library: library) } else { PlayerScreen(request: request, library: library).reminders() }
+        }
+        .reminders(active: router.playing == nil)
         // An item chosen on the Apple TV home screen.
         .onOpenURL { link in
             guard let id = Shelf.id(from: link), let item = library.recents.first(where: { $0.id == id }) else { return }

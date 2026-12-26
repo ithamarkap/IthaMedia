@@ -4,6 +4,17 @@ struct PlaylistsView: View {
     @Environment(Library.self) private var library
     @State private var adding = false
     @State private var removing: Playlist?
+    /// Kept while the app is open, so going back to a playlist does not load it again.
+    @State private var stores = Stores()
+
+    private final class Stores { var open: [UUID: IPTVStore] = [:] }
+
+    private func store(_ playlist: Playlist) -> IPTVStore {
+        if let store = stores.open[playlist.id] { return store }
+        let store = IPTVStore(playlist: playlist)
+        stores.open[playlist.id] = store
+        return store
+    }
 
     var body: some View {
         NavigationStack {
@@ -19,7 +30,7 @@ struct PlaylistsView: View {
                 }
             }
             .navigationTitle("IPTV")
-            .navigationDestination(for: Playlist.self) { PlaylistView(playlist: $0) }
+            .navigationDestination(for: Playlist.self) { IPTVScreen(store: store($0)) }
             .sheet(isPresented: $adding) { AddPlaylistView() }
             .alert("למחוק את הרשימה?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { playlist in
                 Button("מחיקה", role: .destructive) { library.remove(playlist) }
@@ -73,45 +84,6 @@ struct AddPlaylistView: View {
             .alert("הפרטים אינם תקינים", isPresented: $invalid) {} message: {
                 Text(source == .m3u ? "יש להזין כתובת אינטרנט מלאה." : "יש להזין כתובת שרת, שם משתמש וסיסמה.")
             }
-        }
-    }
-}
-
-struct PlaylistView: View {
-    let playlist: Playlist
-    @State private var groups: [ChannelGroup]?
-    @State private var error: String?
-    @State private var attempt = 0
-    @State private var search = ""
-
-    var body: some View {
-        Group {
-            if let groups {
-                content(groups).searchable(text: $search, prompt: "חיפוש ערוץ")
-            } else if let error {
-                LoadFailed(message: error) { self.error = nil; attempt += 1 }
-            } else {
-                Loading()
-            }
-        }
-        .navigationTitle(playlist.name)
-        .task(id: attempt) {
-            guard groups == nil else { return }
-            do { groups = try await Loader.playlist(playlist.url) } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
-        }
-    }
-
-    @ViewBuilder private func content(_ groups: [ChannelGroup]) -> some View {
-        if search.isEmpty {
-            List(groups) { group in
-                NavigationLink { GridScreen(items: group.items).navigationTitle(group.name) } label: {
-                    LabeledContent(group.name, value: group.items.count, format: .number)
-                }
-            }
-        } else {
-            // Capped: a two-letter search in a large list can match tens of thousands of entries.
-            let matches = Array(groups.lazy.flatMap(\.items).filter { $0.title.localizedCaseInsensitiveContains(search) }.prefix(200))
-            if matches.isEmpty { ContentUnavailableView.search(text: search) } else { GridScreen(items: matches) }
         }
     }
 }

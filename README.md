@@ -15,6 +15,10 @@ MediaBox clone for Apple TV (tvOS): Israeli live TV, on-demand shows, radio and 
 - **Next episode:** suggested 20 seconds before the end, and played automatically unless you decline.
 - **Radio and podcasts:** 62 stations and 3 podcasts.
 - **IPTV:** add your own M3U address or Xtream account. No playlists are included.
+  - Channel list by category, with what is on now, and a guide grid (XMLTV) by day
+  - Catch-up, start over and going back in time, on channels whose provider keeps an archive
+  - Sorting, hiding and reordering categories, favourites, search in channels and programmes, reminders while the app is open
+  - Films and series from Xtream accounts
 - **Favourites and recently watched:** playback resumes where you stopped.
 - **Top Shelf:** recently watched items appear on the Apple TV home screen, with the programme that is on now for channels covered by the guide.
 - **Reset:** erase everything the app has saved from the settings tab.
@@ -57,10 +61,10 @@ If the row is missing after an update, restart the Apple TV. The settings tab sh
 
 | Path | Contents |
 |---|---|
-| `IthaMedia/IthaMedia` | The app: `Core` (data and loading), `Views`, and `catalog.json` (channels, stations and podcasts) |
+| `IthaMedia/IthaMedia` | The app: `Core` (data and loading), `Views`, `IPTV` (playlists, guide, archive and player), and `catalog.json` (channels, stations and podcasts) |
 | `IthaMedia/TopShelf` | The home screen extension and programme guide |
 | `IthaMedia/Shared` | Code used by both |
-| `IthaMedia/Tools` | Command-line checks for the parsers, streams and VOD. Each file starts with how to run it |
+| `IthaMedia/Tools` | Command-line checks for the parsers, streams and VOD. Each file starts with how to run it. `fake-provider.py` is a pretend IPTV provider for testing |
 | `dex.py`, `dex.py tutorial.md` | A small reader for Android code, and how to use it |
 | `APK official addresses.md` | Official broadcaster addresses found in the Android app, with test results |
 

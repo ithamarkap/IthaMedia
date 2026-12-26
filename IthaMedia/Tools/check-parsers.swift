@@ -1,4 +1,4 @@
-// swiftc Tools/check-parsers.swift IthaMedia/Core/{Models,M3UParser,PodcastParser,Loader,VOD}.swift -parse-as-library -o /tmp/check-parsers && /tmp/check-parsers
+// swiftc Tools/check-parsers.swift IthaMedia/Core/{Models,M3UParser,PodcastParser,Loader,VOD}.swift IthaMedia/IPTV/{Archive,Channel,Xtream,TVGuide}.swift -parse-as-library -o /tmp/check-parsers && /tmp/check-parsers
 import Foundation
 
 @main
@@ -9,12 +9,12 @@ struct CheckParsers {
     static func main() {
         let m3u = "\u{FEFF}#EXTM3U\r\n#EXTINF:-1 tvg-logo=\"http://x.com/a.png\" group-title=\"News, World\",One, Two\r\nhttp://x.com/1.m3u8\r\n"
             + "#EXTINF:-1,ערוץ\n#EXTGRP:ספורט\n#EXTVLCOPT:foo\n/rel/2.m3u8\n#EXTINF:-1 group-title=\"News, World\",Dup\nhttp://x.com/1.m3u8\n#EXTINF:-1,Bad\nrtmp://x/y\n"
-        let groups = M3UParser.parse(Data(m3u.utf8), base: URL(string: "https://host.tv/list.m3u"))
-        check(groups.map(\.name) == ["News, World", "ספורט"], "groups")
-        check(groups.first?.items.map(\.title) == ["One, Two"], "comma in title, duplicates dropped")
-        check(groups.first?.items.first?.artwork != nil, "logo")
-        check(groups.last?.items.first?.url.absoluteString == "https://host.tv/rel/2.m3u8", "relative URL")
-        check(M3UParser.parse(Data("<html>".utf8)).isEmpty, "not a playlist")
+        let list = M3UParser.parse(Data(m3u.utf8), base: URL(string: "https://host.tv/list.m3u"))
+        check(list.groups == ["News, World", "ספורט"], "groups")
+        check(list.channels.filter { $0.group == "News, World" }.map(\.title) == ["One, Two"], "comma in title, duplicates dropped")
+        check(list.channels.first?.item.artwork != nil, "logo")
+        check(list.channels.last?.item.url.absoluteString == "https://host.tv/rel/2.m3u8", "relative URL")
+        check(M3UParser.parse(Data("<html>".utf8)).channels.isEmpty, "not a playlist")
         let mixed = [16, 22, 21, 17, 15].map { MediaItem(title: "פרק \($0): שם", url: URL(string: "https://x.com/\($0)")!, kind: .video) }
         check(VOD.inOrder(mixed).first == mixed[4] && VOD.inOrder(mixed).last == mixed[1], "next episode follows the numbers")
         check(VOD.forDisplay(mixed).first == mixed[1], "newest episode shown first")
@@ -42,7 +42,7 @@ struct CheckParsers {
         var big = "#EXTM3U\n"
         for i in 0..<50_000 { big += "#EXTINF:-1 tvg-logo=\"http://x.com/\(i).png\" group-title=\"G\(i % 80)\",Channel \(i)\nhttp://x.com/\(i).m3u8\n" }
         let start = Date()
-        let count = M3UParser.parse(Data(big.utf8)).reduce(0) { $0 + $1.items.count }
+        let count = M3UParser.parse(Data(big.utf8)).channels.count
         check(count == 50_000, "50,000 channels in \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
         exit(failures == 0 ? 0 : 1)
     }

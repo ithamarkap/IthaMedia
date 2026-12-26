@@ -7,6 +7,7 @@ final class Library {
     private(set) var favorites: [MediaItem]
     private(set) var recents: [MediaItem] { didSet { ShelfWriter.update(recents) } }
     private(set) var playlists: [Playlist]
+    private(set) var reminders: [Reminder]
     /// Set when the keychain refuses a write, so the user knows a change will not survive a restart.
     var saveFailed = false
     /// Goes up with every reset, so the screens can start over too.
@@ -18,6 +19,7 @@ final class Library {
         favorites = SecureStore.load([MediaItem].self, key: "favorites") ?? []
         recents = SecureStore.load([MediaItem].self, key: "recents") ?? []
         playlists = SecureStore.load([Playlist].self, key: "playlists") ?? []
+        reminders = (SecureStore.load([Reminder].self, key: "reminders") ?? []).filter { $0.start > .now }
         // Kept with the recents: the keychain outlives reinstalling the app, while user defaults, used by version 1.0, do not.
         positions = SecureStore.load([String: Double].self, key: "positions")
             ?? UserDefaults.standard.dictionary(forKey: "positions") as? [String: Double] ?? [:]
@@ -49,6 +51,28 @@ final class Library {
     func remove(_ playlist: Playlist) {
         playlists.removeAll { $0.id == playlist.id }
         save(playlists, "playlists")
+        SecureStore.remove(key: IPTVPreferences.key(playlist))
+    }
+
+    func update(_ playlist: Playlist) {
+        guard let position = playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
+        playlists[position] = playlist
+        save(playlists, "playlists")
+    }
+
+    func toggleReminder(_ reminder: Reminder) {
+        if reminders.contains(reminder) { reminders.removeAll { $0 == reminder } } else { reminders.append(reminder) }
+        save(reminders, "reminders")
+    }
+
+    /// The next reminder whose programme is starting. Those missed by more than 10 minutes are dropped.
+    func takeDueReminder() -> Reminder? {
+        let due = reminders.filter { $0.start <= .now + 5 }.sorted { $0.start < $1.start }
+        guard !due.isEmpty else { return nil }
+        let next = due.first { $0.start > .now - 600 }
+        reminders.removeAll { $0 == next || $0.start <= .now - 600 }
+        save(reminders, "reminders")
+        return next
     }
 
     func position(for item: MediaItem) -> Double? { positions[item.id] }
@@ -69,6 +93,8 @@ final class Library {
         favorites = []
         positions = [:]
         playlists = []
+        reminders = []
+        TVGuide.eraseSaved()
         recents = []
         ShelfWriter.eraseTiles()
         resets += 1

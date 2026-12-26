@@ -1,6 +1,6 @@
 // Opens a sample of shows from each broadcaster and plays one episode of each.
 // Run from the project folder:
-//   swiftc Tools/check-vod.swift IthaMedia/Core/{Models,M3UParser,PodcastParser,Loader,VOD}.swift -parse-as-library -o /tmp/check-vod && /tmp/check-vod
+//   swiftc Tools/check-vod.swift IthaMedia/Core/{Models,M3UParser,PodcastParser,Loader,VOD}.swift IthaMedia/IPTV/{Archive,Channel,Xtream,TVGuide}.swift -parse-as-library -o /tmp/check-vod && /tmp/check-vod
 import AVFoundation
 
 @main
