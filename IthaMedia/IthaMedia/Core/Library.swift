@@ -1,0 +1,81 @@
+import Foundation
+import Observation
+
+/// Favorites, recents, playlists and watch positions.
+@MainActor @Observable
+final class Library {
+    private(set) var favorites: [MediaItem]
+    private(set) var recents: [MediaItem] { didSet { ShelfWriter.update(recents) } }
+    private(set) var playlists: [Playlist]
+    /// Set when the keychain refuses a write, so the user knows a change will not survive a restart.
+    var saveFailed = false
+    /// Goes up with every reset, so the screens can start over too.
+    private(set) var resets = 0
+
+    private var positions: [String: Double]
+
+    init() {
+        favorites = SecureStore.load([MediaItem].self, key: "favorites") ?? []
+        recents = SecureStore.load([MediaItem].self, key: "recents") ?? []
+        playlists = SecureStore.load([Playlist].self, key: "playlists") ?? []
+        // Kept with the recents: the keychain outlives reinstalling the app, while user defaults, used by version 1.0, do not.
+        positions = SecureStore.load([String: Double].self, key: "positions")
+            ?? UserDefaults.standard.dictionary(forKey: "positions") as? [String: Double] ?? [:]
+        ShelfWriter.update(recents)
+    }
+
+    func isFavorite(_ item: MediaItem) -> Bool { favorites.contains { $0.id == item.id } }
+
+    func toggleFavorite(_ item: MediaItem) {
+        if isFavorite(item) { favorites.removeAll { $0.id == item.id } } else { favorites.append(item) }
+        save(favorites, "favorites")
+    }
+
+    func addRecent(_ item: MediaItem) {
+        recents = Array(([item] + recents.filter { $0.id != item.id }).prefix(20))
+        save(recents, "recents")
+    }
+
+    func removeRecent(_ item: MediaItem) {
+        recents.removeAll { $0.id == item.id }
+        save(recents, "recents")
+    }
+
+    func add(_ playlist: Playlist) {
+        playlists.append(playlist)
+        save(playlists, "playlists")
+    }
+
+    func remove(_ playlist: Playlist) {
+        playlists.removeAll { $0.id == playlist.id }
+        save(playlists, "playlists")
+    }
+
+    func position(for item: MediaItem) -> Double? { positions[item.id] }
+
+    func setPosition(_ seconds: Double?, for item: MediaItem) {
+        guard positions[item.id] != seconds else { return }
+        positions[item.id] = seconds
+        SecureStore.save(positions, key: "positions")
+    }
+
+    /// Back to how the app is after a first install.
+    func reset() {
+        let erased = SecureStore.eraseAll()
+        UserDefaults.standard.removeObject(forKey: "positions")
+        // Downloaded playlists are cached under their address, which can contain the account password.
+        URLCache.shared.removeAllCachedResponses()
+        HTTPCookieStorage.shared.removeCookies(since: .distantPast)
+        favorites = []
+        positions = [:]
+        playlists = []
+        recents = []
+        ShelfWriter.eraseTiles()
+        resets += 1
+        if !erased { saveFailed = true }
+    }
+
+    private func save<T: Encodable>(_ value: T, _ key: String) {
+        if !SecureStore.save(value, key: key) { saveFailed = true }
+    }
+}

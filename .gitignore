@@ -1,0 +1,33 @@
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+project.xcworkspace/
+DerivedData/
+build/
+*.xcresult
+*.dSYM/
+*.dSYM.zip
+
+# App packages: published under Releases, not kept in the code
+*.ipa
+*.xcarchive/
+
+# Signing files: never publish these
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.cer
+*.certSigningRequest
+*.key
+*.pem
+
+# The Android app this was modelled on, and anything unpacked from it
+*.apk
+*.dex
+/apk/
+
+# Python
+__pycache__/
