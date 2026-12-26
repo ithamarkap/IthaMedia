@@ -15,6 +15,11 @@ struct Archive: Hashable, Sendable {
     let kind: Kind
     let days: Int
 
+    /// Xtream servers start on the whole minute.
+    func begins(_ start: Date) -> Date {
+        if case .xtream = kind { Date(timeIntervalSince1970: (start.timeIntervalSince1970 / 60).rounded(.down) * 60) } else { start }
+    }
+
     func url(live: URL, from start: Date, to end: Date, now: Date = .now) -> URL? {
         let text = live.absoluteString
         switch kind {
@@ -41,8 +46,7 @@ struct Archive: Hashable, Sendable {
             format.timeZone = zone
             format.dateFormat = "yyyy-MM-dd:HH-mm"
             // The start is cut to a whole minute, so count from there or the end would be lost.
-            let minute = (start.timeIntervalSince1970 / 60).rounded(.down) * 60
-            let minutes = max(1, Int(((end.timeIntervalSince1970 - minute) / 60).rounded(.up)))
+            let minutes = max(1, Int((end.timeIntervalSince(begins(start)) / 60).rounded(.up)))
             parts.percentEncodedPath = "/" + (path + ["timeshift", user, password, "\(minutes)", format.string(from: start), stream + ".m3u8"]).joined(separator: "/")
             return parts.url
         }

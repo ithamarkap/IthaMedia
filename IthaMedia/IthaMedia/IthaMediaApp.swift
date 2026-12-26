@@ -31,6 +31,7 @@ struct IthaMediaApp: App {
 
     init() {
         try? AVAudioSession.sharedInstance().setCategory(.playback)
+        StreamRelay.clean()
     }
 
     var body: some Scene {

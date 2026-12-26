@@ -19,6 +19,7 @@ final class IPTVPlayback {
     private(set) var index: Int
     private(set) var source = Source.live
     private(set) var failed = false
+    private(set) var loading = false
     /// Paused by `togglePause`, where the system player shows no sign of it.
     private(set) var paused = false
     /// What is on screen by the guide.
@@ -31,6 +32,10 @@ final class IPTVPlayback {
     @ObservationIgnored private var notifications: [NSObjectProtocol] = []
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var timeout: Task<Void, Never>?
+    @ObservationIgnored private var opening: Task<Void, Never>?
+    /// Rewraps the stream where Apple's player cannot show it as it comes.
+    @ObservationIgnored private var relay: StreamRelay?
+    @ObservationIgnored private var leftAt: Date?
     @ObservationIgnored private var pausedAt: Date?
     @ObservationIgnored private var channelReady: ((Bool) -> Void)?
 
@@ -83,6 +88,7 @@ final class IPTVPlayback {
 
     private func play(from date: Date) {
         guard let archive = channel.archive else { return }
+        if Date.now.timeIntervalSince(date) < 90 { return goLive() }
         let start = max(date, .now - Double(archive.days) * 86400 + 60)
         source = Self.archive(from: start, store.programme(on: channel, at: start).end)
         load()
@@ -94,6 +100,7 @@ final class IPTVPlayback {
     /// The broadcast time of the picture on screen.
     var position: Date {
         let seconds = player.currentTime().seconds
+        if relay != nil, let date = player.currentItem?.currentDate() { return date }
         switch source {
         case .archive(let start, _): return start + (seconds.isFinite ? seconds : 0)
         case .live:
@@ -114,10 +121,42 @@ final class IPTVPlayback {
         case .archive(let start, let end): channel.archive?.url(live: channel.item.url, from: start, to: end)
         }
         guard let url else { failed = true; return }
+        loading = true
+        guard let stream = StreamRelay.source(for: url) else { return open(url) }
+        var programme: StreamRelay.Programme?
+        if case .archive(let start, let end) = source, let archive = channel.archive {
+            let begins = archive.begins(start), live = channel.item.url
+            programme = .init(begins: begins, length: end.timeIntervalSince(begins)) { archive.url(live: live, from: $0, to: end) }
+        }
+        let relay = StreamRelay(source: stream, programme: programme)
+        self.relay = relay
+        limit()
+        opening = Task { [weak self] in
+            let answer = await relay.start()
+            guard !Task.isCancelled, let self else { return }
+            switch answer {
+            case .ready(let local): open(local)
+            case .native: openNative(url)
+            }
+        }
+    }
+
+    private func openNative(_ url: URL) {
+        relay?.stop()
+        relay = nil
+        open(url)
+    }
+
+    private func limit() {
+        timeout?.cancel()
         timeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(25))
             if !Task.isCancelled { self?.fail() }
         }
+    }
+
+    private func open(_ url: URL) {
+        limit()
         let playerItem = AVPlayerItem(url: url)
         observations = [
             playerItem.observe(\.status) { [weak self] observed, _ in
@@ -131,7 +170,7 @@ final class IPTVPlayback {
         ]
         notifications = [
             NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: playerItem, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.fail() }
+                MainActor.assumeIsolated { self?.broke() }
             },
             NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: playerItem, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.ended() }
@@ -148,6 +187,7 @@ final class IPTVPlayback {
         switch status {
         case .readyToPlay:
             timeout?.cancel()
+            loading = false
             library.addRecent(channel.item)
             answer(true)
         case .failed: fail()
@@ -173,14 +213,30 @@ final class IPTVPlayback {
         } else if let since = pausedAt {
             pausedAt = nil
             paused = false
-            if channel.archive != nil, Date.now.timeIntervalSince(since) > max(kept, 30) { play(from: since) }
+            if channel.archive != nil, Date.now.timeIntervalSince(since) > (relay == nil ? max(kept, 30) : StreamRelay.window - 60) { play(from: since) }
         }
     }
 
     /// The archive continues with the next part until it catches up with the broadcast.
     private func ended() {
-        guard case .archive(_, let end) = source else { return fail() }
-        if Date.now.timeIntervalSince(end) < 90 { goLive() } else { play(from: end) }
+        guard case .archive(let start, let end) = source else { return fail() }
+        // Some servers send less than was asked for.
+        let reached = position
+        play(from: reached > start + 60 && reached < end - 60 ? reached : end)
+    }
+
+    /// An archive that ran out early continues with what follows.
+    private func broke() {
+        if case .archive(let start, let end) = source, position > start + 60, end.timeIntervalSince(position) < 120 { ended() } else { fail() }
+    }
+
+    /// The system stops the app's own server while another app is on screen.
+    func left() { if relay != nil, player.currentItem != nil { leftAt = position } }
+
+    func returned() {
+        guard let since = leftAt else { return }
+        leftAt = nil
+        if isLive { load() } else { play(from: since) }
     }
 
     private func fail() {
@@ -191,6 +247,10 @@ final class IPTVPlayback {
     private func clearItem() {
         answer(false)
         timeout?.cancel()
+        opening?.cancel()
+        relay?.stop()
+        relay = nil
+        loading = false
         observations = []
         notifications.forEach(NotificationCenter.default.removeObserver)
         notifications = []
@@ -230,6 +290,7 @@ struct IPTVPlayerScreen: View {
     @Environment(Library.self) private var library
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
 
     init(request: IPTVRequest, library: Library) {
         _playback = State(initialValue: IPTVPlayback(request: request, library: library))
@@ -254,6 +315,7 @@ struct IPTVPlayerScreen: View {
                     // Must match the app's declared language; see IthaMediaApp.
                     .environment(\.layoutDirection, .leftToRight)
                     .ignoresSafeArea()
+                if playback.loading { ProgressView().scaleEffect(1.5).allowsHitTesting(false) }
                 if playback.paused {
                     Image(systemName: "pause.fill").font(.system(size: 90)).padding(50).background(.black.opacity(0.6), in: .circle).allowsHitTesting(false).accessibilityLabel("מושהה")
                 }
@@ -261,6 +323,9 @@ struct IPTVPlayerScreen: View {
         }
         .onAppear { playback.start() }
         .onDisappear { playback.stop() }
+        .onChange(of: phase) { _, now in
+            if now == .background { playback.left() } else if now == .active { playback.returned() }
+        }
         .reminders()
     }
 }

@@ -18,7 +18,8 @@ struct Xtream: Sendable {
         base = parts
     }
 
-    var guide: URL? { address("xmltv.php") }
+    /// Some servers (Dispatcharr) leave out past programmes unless asked. Others ignore the question.
+    var guide: URL? { address("xmltv.php", ["prev_days": "7"]) }
 
     func load() async throws -> IPTVList {
         guard let account = try await object(nil) as? [String: Any], let info = account["user_info"] as? [String: Any] else { throw LoadError.notAPlaylist }
