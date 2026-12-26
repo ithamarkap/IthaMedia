@@ -9,6 +9,8 @@ struct ShelfEntry: Codable {
     /// For built-in channels and stations: the logo to show, and the channel's key in the programme guide.
     var logo: String?
     var guide: String?
+    /// Missing in lists saved by versions before 1.7.
+    var live: Bool?
 }
 
 /// Written by the home screen extension each time it runs, so Settings can tell whether the row works.

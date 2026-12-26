@@ -121,6 +121,9 @@ final class IPTVStore {
         if hidden { preferences.hiddenGroups.insert(group) } else { preferences.hiddenGroups.remove(group) }
     }
 
+    /// The full channel of a saved item, once the list is loaded.
+    func channel(for item: MediaItem) -> Channel? { byItem[item.id] }
+
     func channels(in group: Group, library: Library) -> [Channel] {
         switch group {
         // Saved items know only their address, so look up the full channel.

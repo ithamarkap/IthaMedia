@@ -2,20 +2,9 @@ import SwiftUI
 
 struct PlaylistsView: View {
     @Environment(Library.self) private var library
+    @Environment(Router.self) private var router
     @State private var adding = false
     @State private var removing: Playlist?
-    /// Kept while the app is open, so going back to a playlist does not load it again.
-    @State private var stores = Stores()
-
-    private final class Stores { var open: [UUID: IPTVStore] = [:] }
-
-    private func store(_ playlist: Playlist) -> IPTVStore {
-        if let store = stores.open[playlist.id] { return store }
-        let store = IPTVStore(playlist: playlist)
-        stores.open[playlist.id] = store
-        return store
-    }
-
     var body: some View {
         NavigationStack {
             List {
@@ -30,7 +19,7 @@ struct PlaylistsView: View {
                 }
             }
             .navigationTitle("IPTV")
-            .navigationDestination(for: Playlist.self) { IPTVScreen(store: store($0)) }
+            .navigationDestination(for: Playlist.self) { IPTVScreen(store: router.store($0)) }
             .sheet(isPresented: $adding) { AddPlaylistView() }
             .alert("למחוק את הרשימה?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { playlist in
                 Button("מחיקה", role: .destructive) { library.remove(playlist) }

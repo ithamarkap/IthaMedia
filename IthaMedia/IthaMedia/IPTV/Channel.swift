@@ -16,6 +16,13 @@ struct Channel: Hashable, Identifiable, Sendable {
     var title: String { item.title }
 }
 
+extension Channel {
+    /// A channel from the history or the favorites, before its playlist is loaded.
+    init(saved item: MediaItem) {
+        self.init(item: item, number: 0, group: item.subtitle, guideID: nil, guideName: item.title)
+    }
+}
+
 struct SeriesEntry: Hashable, Identifiable, Sendable {
     let id: String
     let title: String

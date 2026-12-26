@@ -25,6 +25,20 @@ struct MediaItem: Codable, Hashable, Identifiable, Sendable {
         self.artwork = artwork
     }
 
+    /// Live channels and stations, as opposed to what can be watched at any time.
+    var isLive: Bool {
+        switch kind {
+        case .tv, .radio: true
+        case .episode, .video: false
+        case .iptv: !Self.isFilm(url)
+        }
+    }
+
+    /// Playlists mix films with live channels. Live streams have no file type, or the types used for streaming.
+    static func isFilm(_ url: URL) -> Bool {
+        ["mp4", "mkv", "avi", "mov", "m4v", "wmv", "flv"].contains(url.pathExtension.lowercased()) || url.pathComponents.contains("movie") || url.pathComponents.contains("series")
+    }
+
     var isAudio: Bool { kind == .radio || kind == .episode }
     /// Own playlists mix live channels with films, which only the stream's length can tell apart.
     func isResumable(duration: Double) -> Bool {

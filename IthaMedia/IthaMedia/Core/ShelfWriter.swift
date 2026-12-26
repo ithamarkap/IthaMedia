@@ -14,7 +14,7 @@ enum ShelfWriter {
         Shelf.save(items.map {
             let channel = Catalog.builtIn.channels[$0.id]
             return ShelfEntry(id: $0.id, title: $0.title, image: $0.artwork ?? (channel?.logo == nil ? tile($0, in: folder) : nil),
-                              logo: channel?.logo, guide: channel?.guide)
+                              logo: channel?.logo, guide: channel?.guide, live: $0.isLive)
         })
         TVTopShelfContentProvider.topShelfContentDidChange()
     }

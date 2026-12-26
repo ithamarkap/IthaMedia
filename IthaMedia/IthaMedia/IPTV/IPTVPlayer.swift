@@ -6,6 +6,8 @@ struct IPTVRequest {
     let channels: [Channel]
     let index: Int
     let programme: Programme?
+    /// Opened by its address alone; the playlist may still be loading.
+    var isSaved = false
 }
 
 /// Plays a channel live, or from the provider's archive.
@@ -15,7 +17,7 @@ final class IPTVPlayback {
 
     let player = AVPlayer()
     let store: IPTVStore
-    let channels: [Channel]
+    private(set) var channels: [Channel]
     private(set) var index: Int
     private(set) var source = Source.live
     private(set) var failed = false
@@ -28,6 +30,7 @@ final class IPTVPlayback {
     var isLive: Bool { source == .live }
 
     @ObservationIgnored private let library: Library
+    @ObservationIgnored private var isSaved: Bool
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var notifications: [NSObjectProtocol] = []
     @ObservationIgnored private var timeObserver: Any?
@@ -44,13 +47,14 @@ final class IPTVPlayback {
         channels = request.channels
         index = request.index
         self.library = library
+        isSaved = request.isSaved
         if let programme = request.programme { source = Self.archive(from: programme.start, programme.end) }
     }
 
     func start() {
         guard timeObserver == nil else { return }
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1, preferredTimescale: 1), queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.describe() }
+            MainActor.assumeIsolated { self?.adopt(); self?.describe() }
         }
         load()
     }
@@ -59,6 +63,17 @@ final class IPTVPlayback {
         clearItem()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
+    }
+
+    /// Once the playlist is loaded, a channel opened from the history gets its archive, guide and neighbours.
+    private func adopt() {
+        guard isSaved, store.list != nil else { return }
+        isSaved = false
+        guard let full = store.channel(for: channel.item) else { return }
+        let position = store.channels.firstIndex(of: full)
+        channels = position == nil ? [full] : store.channels
+        index = position ?? 0
+        programme = nil
     }
 
     // MARK: Choosing what to play

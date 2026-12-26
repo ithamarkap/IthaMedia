@@ -12,8 +12,40 @@ struct PlayRequest: Identifiable {
 @MainActor @Observable
 final class Router {
     var playing: PlayRequest?
+    @ObservationIgnored private let library: Library
+    /// Kept while the app is open, so going back to a playlist does not load it again.
+    @ObservationIgnored private var stores: [UUID: IPTVStore] = [:]
+
+    init(library: Library) { self.library = library }
+
+    func store(_ playlist: Playlist) -> IPTVStore {
+        if let store = stores[playlist.id] { return store }
+        let store = IPTVStore(playlist: playlist)
+        stores[playlist.id] = store
+        return store
+    }
+
+    func forgetStores() { stores = [:] }
+
+    /// The playlist a saved channel came from. A saved item knows only its address.
+    private func store(for item: MediaItem) -> IPTVStore? {
+        if let open = stores.values.first(where: { $0.channel(for: item) != nil }) { return open }
+        let sameServer = library.playlists.filter { $0.url.host() == item.url.host() && $0.url.port == item.url.port }
+        let sameAccount = sameServer.first { playlist in
+            URLComponents(url: playlist.url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "username" && item.url.pathComponents.contains($0.value ?? "") } == true
+        }
+        return (sameAccount ?? sameServer.first ?? (library.playlists.count == 1 ? library.playlists.first : nil)).map(store)
+    }
 
     func play(_ item: MediaItem, in items: [MediaItem]) {
+        // Saved channels need the player that can show them, wherever they are opened from.
+        if item.kind == .iptv, item.isLive {
+            let store = store(for: item)
+            store?.refresh()
+            let channel = store?.channel(for: item) ?? Channel(saved: item)
+            playing = PlayRequest(items: [item], index: 0, iptv: IPTVRequest(store: store ?? IPTVStore(playlist: Playlist(name: "", url: item.url)), channels: [channel], index: 0, programme: nil, isSaved: true))
+            return
+        }
         playing = PlayRequest(items: items, index: items.firstIndex(of: item) ?? 0)
     }
 
@@ -26,10 +58,13 @@ final class Router {
 
 @main
 struct IthaMediaApp: App {
-    @State private var library = Library()
-    @State private var router = Router()
+    @State private var library: Library
+    @State private var router: Router
 
     init() {
+        let library = Library()
+        _library = State(initialValue: library)
+        _router = State(initialValue: Router(library: library))
         try? AVAudioSession.sharedInstance().setCategory(.playback)
         StreamRelay.clean()
     }
@@ -68,6 +103,7 @@ struct RootView: View {
         }
         // A reset returns to the first tab with nothing left open.
         .id(library.resets)
+        .onChange(of: library.resets) { router.forgetStores() }
         .fullScreenCover(item: $router.playing) { request in
             if let iptv = request.iptv { IPTVPlayerScreen(request: iptv, library: library) } else { PlayerScreen(request: request, library: library).reminders() }
         }

@@ -19,8 +19,8 @@ MediaBox clone for Apple TV (tvOS): Israeli live TV, on-demand shows, radio and 
   - Catch-up, start over and going back in time, on channels whose provider keeps an archive
   - Sorting, hiding and reordering categories, favourites, search in channels and programmes, reminders while the app is open
   - Films and series from Xtream accounts
-- **Favourites and recently watched:** playback resumes where you stopped.
-- **Top Shelf:** recently watched items appear on the Apple TV home screen, with the programme that is on now for channels covered by the guide.
+- **Favourites and recently watched:** live channels and on-demand programmes are listed separately, and playback resumes where you stopped.
+- **Top Shelf:** recently watched live channels and on-demand programmes appear on the Apple TV home screen, with the programme that is on now for channels covered by the guide.
 - **Reset:** erase everything the app has saved from the settings tab.
 
 ## Requirements

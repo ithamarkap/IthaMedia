@@ -34,7 +34,10 @@ final class Library {
     }
 
     func addRecent(_ item: MediaItem) {
-        recents = Array(([item] + recents.filter { $0.id != item.id }).prefix(20))
+        // Live and on-demand items are shown apart, so one kind must not push out the other.
+        let all = [item] + recents.filter { $0.id != item.id }
+        let kept = Set((all.filter(\.isLive).prefix(20) + all.filter { !$0.isLive }.prefix(20)).map(\.id))
+        recents = all.filter { kept.contains($0.id) }
         save(recents, "recents")
     }
 

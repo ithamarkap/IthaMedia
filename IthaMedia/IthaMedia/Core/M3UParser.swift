@@ -37,7 +37,7 @@ enum M3UParser {
                 let title = entry.title.isEmpty ? url.lastPathComponent : entry.title
                 let item = MediaItem(title: title, subtitle: group, url: url, kind: .iptv, artwork: values["tvg-logo"].flatMap(URL.init(string:)))
                 guard seen.insert(group + item.id).inserted else { return }
-                if isFilm(url) {
+                if MediaItem.isFilm(url) {
                     if films[group] == nil { filmOrder.append(group) }
                     films[group, default: []].append(item)
                     return
@@ -51,11 +51,6 @@ enum M3UParser {
         }
         list.films = filmOrder.map { ChannelGroup(name: $0, items: films[$0] ?? []) }
         return list
-    }
-
-    /// Playlists mix films with live channels. Live streams have no file type, or the types used for streaming.
-    private static func isFilm(_ url: URL) -> Bool {
-        ["mp4", "mkv", "avi", "mov", "m4v", "wmv", "flv"].contains(url.pathExtension.lowercased()) || url.pathComponents.contains("movie") || url.pathComponents.contains("series")
     }
 
     /// Catch-up may be described on each channel, or once for all in the first line.
